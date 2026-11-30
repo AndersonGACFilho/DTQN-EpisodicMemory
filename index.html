@@ -6,13 +6,13 @@
   <meta name="description" content="Local, step-by-step DTQN episode and memory inspection.">
   <title>DTQN · Episode viewer</title>
   <meta name="color-scheme" content="light dark">
-  <link rel="stylesheet" href="viewer.css?v=43a0e306f8">
+  <link rel="stylesheet" href="viewer.css?v=312b209830">
   <script>try{const theme=localStorage.getItem("viewer-theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;}catch{}</script>
 </head>
 <body>
   <header class="app-header">
     <h1>DTQN · Episode viewer</h1>
-    <div class="header-actions"><label class="theme-label" for="theme-select">Theme<select id="theme-select"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a id="library-link" class="button" href="/">Browse saved runs</a><label class="button file-button">Open episode JSON<input id="file-input" type="file" accept=".json,application/json"></label></div>
+    <div class="header-actions"><label class="theme-label" for="theme-select">Theme<select id="theme-select"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a id="results-link" class="button" href="results.html" hidden>Results</a><a id="library-link" class="button" href="/">Browse saved runs</a><label class="button file-button">Open episode JSON<input id="file-input" type="file" accept=".json,application/json"></label></div>
   </header>
   <main>
     <div id="message" role="status" aria-live="polite"></div>
@@ -81,6 +81,6 @@
     </div>
   </main>
   <script id="episode-data" type="application/json">null</script>
-  <script src="viewer.js?v=1f50ad086f"></script>
+  <script src="viewer.js?v=4da12906fc"></script>
 </body>
 </html>
