@@ -1,5 +1,6 @@
 """Every environment used in the experiments records its state and gets a map."""
 
+import importlib.util
 import unittest
 from typing import Any, Dict, List
 
@@ -15,6 +16,19 @@ ENVIRONMENTS = {
     "HeavenHell": "POMDP-heavenhell_3-episodic-v0",
     "GridVerse": "gv_memory.7x7.yaml",
 }
+
+
+# Optional providers; CI installs neither
+PROVIDERS = {
+    "Hallway": "gym_pomdps",
+    "HeavenHell": "gym_pomdps",
+    "GridVerse": "gym_gridverse",
+}
+
+
+def installed(adapter: str) -> bool:
+    module = PROVIDERS.get(adapter)
+    return module is None or importlib.util.find_spec(module) is not None
 
 
 def rollout(env_id: str, steps: int = 12) -> Dict[str, Any]:
@@ -52,6 +66,8 @@ class RenderedEnvironmentTests(unittest.TestCase):
     def test_every_environment_is_drawn_inside_its_map(self) -> None:
         for adapter, env_id in ENVIRONMENTS.items():
             with self.subTest(env=env_id):
+                if not installed(adapter):
+                    self.skipTest(f"{PROVIDERS[adapter]} is not installed")
                 episode = decorate_episode(rollout(env_id))
                 self.assertEqual(episode["adapter"], adapter)
                 self.assertEqual(episode["action_names"], ACTION_NAMES[adapter])
@@ -68,6 +84,7 @@ class RenderedEnvironmentTests(unittest.TestCase):
                             episode["map"]["min"] <= position <= episode["map"]["max"]
                         )
 
+    @unittest.skipUnless(installed("HeavenHell"), "gym_pomdps is not installed")
     def test_terminal_pomdp_step_keeps_the_last_cell(self) -> None:
         episode = rollout(ENVIRONMENTS["HeavenHell"])
         episode["frames"].append(
@@ -80,6 +97,7 @@ class RenderedEnvironmentTests(unittest.TestCase):
         frames = decorate_episode(episode)["frames"]
         self.assertEqual(frames[-1]["coordinate"], frames[-2]["coordinate"])
 
+    @unittest.skipUnless(installed("GridVerse"), "gym_gridverse is not installed")
     def test_gridverse_frames_do_not_repeat_the_grid(self) -> None:
         episode = decorate_episode(rollout(ENVIRONMENTS["GridVerse"]))
         self.assertEqual(len(episode["map"]["cells"]), 7)
