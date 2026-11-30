@@ -246,8 +246,10 @@
   }
   async function loadStaticSite() {
     // Published copy (e.g. GitHub Pages): exports.json lists the export files next to the page
-    const files = await fetchJSON("exports.json");
-    load(await Promise.all(files.map(file => fetchJSON(file))));
+    // Revalidate on every visit, so a republished site never shows a stale episode list
+    const fresh = async url => { const response = await fetch(url, {cache: "no-cache"}); if (!response.ok) throw new Error(`Could not load ${url}`); return response.json(); };
+    const files = await fresh("exports.json");
+    load(await Promise.all(files.map(fresh)));
     $("library-link").hidden = true; $("refresh-library").hidden = true;
   }
   async function refreshLibrary() {
