@@ -47,6 +47,10 @@ def viewer_handler(library: EpisodeLibrary) -> Type[BaseHTTPRequestHandler]:
             try:
                 if request.path == "/api/catalog":
                     self.json_reply(200, library.catalog())
+                elif request.path == "/api/outcomes":
+                    query = parse_qs(request.query)
+                    outcomes = library.outcomes(query["recording"][0])
+                    self.json_reply(200, {"episodes": outcomes})
                 elif request.path == "/api/episode":
                     query = parse_qs(request.query)
                     data = library.episode(
