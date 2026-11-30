@@ -5,6 +5,7 @@ Usage: python scripts/build_viewer_site.py --export results/episode-visualizatio
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -55,6 +56,13 @@ def main() -> int:
     data_dir.mkdir(parents=True)
     for asset in ASSETS:
         shutil.copy(VIEWER_ROOT / asset, args.output_dir / asset)
+    # Versioned asset URLs, so returning visitors never mix old and new files
+    page = args.output_dir / "index.html"
+    html = page.read_text(encoding="utf-8")
+    for asset in ("viewer.js", "viewer.css"):
+        digest = hashlib.sha256((VIEWER_ROOT / asset).read_bytes()).hexdigest()[:10]
+        html = html.replace(f'"{asset}"', f'"{asset}?v={digest}"')
+    page.write_text(html, encoding="utf-8")
     # GitHub Pages would otherwise run Jekyll over the files
     (args.output_dir / ".nojekyll").touch()
     listed = []
