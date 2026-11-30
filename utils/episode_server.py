@@ -69,7 +69,7 @@ def viewer_handler(library: EpisodeLibrary) -> Type[BaseHTTPRequestHandler]:
                             asset[1] + "; charset=utf-8",
                         )
             except KeyError as error:
-                self.json_reply(404, {"error": str(error).strip("'")})
+                self.json_reply(400, {"error": f"Missing or unknown {error}"})
             except (OSError, ValueError, EOFError) as error:
                 self.json_reply(400, {"error": str(error)})
 

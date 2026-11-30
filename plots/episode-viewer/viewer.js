@@ -129,11 +129,13 @@
     const run = value.run || (runParts.length ? runParts.join("/") : "Selected export");
     return {experiment, run};
   }
-  function load(value) {
-    if (!value || value.schema_version !== 1 || !Array.isArray(value.episodes) || !value.episodes.length) throw new Error("This is not an episode export.");
-    const identity = embeddedIdentity(value), groups = new Map();
-    const mixed = new Set(value.episodes.map(ep => ep.adapter)).size > 1;
+  function load(input, live = false) {
+    const values = Array.isArray(input) ? input : [input], groups = new Map();
     embeddedRecordings.clear();
+    for (const value of values) {
+    if (!value || value.schema_version !== 1 || !Array.isArray(value.episodes) || !value.episodes.length) throw new Error("This is not an episode export.");
+    const identity = embeddedIdentity(value);
+    const mixed = new Set(value.episodes.map(ep => ep.adapter)).size > 1;
     for (const ep of value.episodes) {
       const experiment = ep.experiment || identity.experiment;
       if (!groups.has(experiment)) groups.set(experiment, {id: experiment, label: experiment, runs: new Map()});
@@ -150,6 +152,7 @@
       if (phase.episodes.ids.includes(ep.id)) throw new Error("Duplicate episode number in this run and phase.");
       phase.episodes.ids.push(ep.id); embeddedRecordings.get(phase.id).episodes.push(ep);
     }
+    }
     const experiments = [...groups.values()];
     for (const experiment of experiments) {
       experiment.runs = [...experiment.runs.values()];
@@ -161,12 +164,21 @@
         }
       }
     }
-    setLibrary({schema_version: 1, experiments}, false);
+    setLibrary({schema_version: 1, experiments}, live);
+  }
+  async function loadStaticSite() {
+    // Published copy (e.g. GitHub Pages): exports.json lists the export files next to the page
+    const files = await fetchJSON("exports.json");
+    load(await Promise.all(files.map(file => fetchJSON(file))));
+    $("library-link").hidden = true; $("refresh-library").hidden = true;
   }
   async function refreshLibrary() {
     $("refresh-library").disabled = true; text("message", "Finding saved runs…"); $("message").classList.add("loading");
     try { setLibrary(await fetchJSON("/api/catalog"), true); }
-    catch (error) { text("message", "Start the run library with: venv/bin/python scripts/view_episodes.py"); $("empty").hidden = false; }
+    catch (error) {
+      try { await loadStaticSite(); }
+      catch { text("message", "Start the run library with: venv/bin/python scripts/view_episodes.py"); $("empty").hidden = false; }
+    }
     finally { $("refresh-library").disabled = false; $("message").classList.remove("loading"); }
   }
   function prepareBanks() {
@@ -216,10 +228,11 @@
   }
   function prepareHeads() {
     const heads = episode().frames.find(f => f.memory?.heads?.length)?.memory.heads || [];
-    const all = node("option", "All heads"); all.value = "all";
+    const previous = $("head-select").value, all = node("option", "All heads"); all.value = "all";
     $("head-select").replaceChildren(all, ...heads.map(h => {
       const option = node("option", `Head ${h.head + 1}`); option.value = h.head; return option;
     }));
+    if (heads.some(h => String(h.head) === previous)) $("head-select").value = previous;
   }
   function drawLegend(visibleKinds, hasTrail) {
     const legend = $("scene-legend");
@@ -394,7 +407,7 @@
     text("memory-count", f.memory ? `${entries.length} / ${f.memory.capacity ?? memoryCapacity}` : "");
     text("memory-note", f.terminal ? "No memory read at the terminal frame." : !ep.memory_available ? ep.memory_note || "This model has no external kNN memory." : !entries.length ? "Empty: earlier observations are still inside the local context." : "Fixed memory slots. Select an entry to inspect its source observation.");
     renderSlots("memory-bank", memoryCapacity, new Map(entries.map(e => [e.slot, tokenButton(e.step, hits.has(e.step) ? "retrieved-token" : "memory-token", hits.get(e.step))])));
-    text("retrieval-note", f.memory?.heads?.length ? `One read per head${f.memory.top_k ? ` · top-k ${f.memory.top_k}` : ""}. Read weights are normalized among retrieved entries; top-1 always has weight 100%.` : "No retrieval records for this frame.");
+    text("retrieval-note", f.memory?.heads?.length ? `One read per head${f.memory.top_k ? ` · top-k ${f.memory.top_k}` : ""}. Read weights are the softmax over the retrieved entries and sum to 100%.` : "No retrieval records for this frame.");
     $("heads").replaceChildren();
     for (const head of selectedHeads()) {
       const card = node("div", undefined, "head-card");
@@ -477,7 +490,7 @@
     try{load(JSON.parse(await file.text()));}catch(error){text("message",error.message);} event.target.value="";
   };
   window.addEventListener("keydown",event=>{
-    if(!data||/INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(event.target.tagName))return;
+    if(!data||/INPUT|SELECT|TEXTAREA|SUMMARY/.test(event.target.tagName)||(event.target.tagName==="BUTTON"&&/^( |Enter)$/.test(event.key)))return;
     if(event.key==="ArrowRight"){event.preventDefault();stop();go(frameIndex+1);}
     else if(event.key==="ArrowLeft"){event.preventDefault();stop();go(frameIndex-1);}
     else if(event.key==="Home"){event.preventDefault();stop();go(0);}
