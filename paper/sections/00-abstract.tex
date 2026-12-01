@@ -1,4 +1,8 @@
-% TODO: Problem (memory beyond the DTQN context window in POMDPs),
-% approach (kNN retrieval over past K/V, as in Memorizing Transformers),
-% setup (Passive/Noisy T-Maze, Associative Corridor), main results.
-% refs: \cite{esslinger2022dtqn,wu2022memorizing}
+
+
+
+
+Deep Transformer Q-Networks (DTQN) address partial observability in online value-based reinforcement learning via causally masked self-attention over a fixed window, leaving older observations invisible. Because quadratic attention complexity limits arbitrary window growth, agents must guess when decisive cues leave local context. Adapting Memorizing Transformers, we introduce a pluggable $k$-nearest-neighbour (kNN) episodic memory module for DTQN (DTQN-kNN): evicted keys and values are stored per episode in a bounded external memory, and one attention layer mixes the top-$k$ retrieved entries with local attention via a learned per-head gate. As a proof of concept on the Passive T-Maze (corridor length 10; cue 11 observations before the decision), DTQN-kNN with context 6 solves the task in 5/5 seeds (interquartile mean [IQM] success rate $1.00$ for 2 and 3 layers), whereas context-6 DTQN (2 and 3 layers), context-6 DRQN (2 layers), and memoryless DQN remain at chance (IQM $0.47$--$0.48$). Qualitative replays of a trained context-6 policy show an attention head reading the stored cue at the junction. At context 12 (within the window), DTQN-kNN matches DTQN at $1.00$ IQM. Because earlier entries are recomputed at each update, DTQN-kNN trains about an order of magnitude slower per step than DTQN, leaving cost and accuracy comparisons against larger windows open. On four environments from the DTQN paper (Hallway, HeavenHell, GridVerse Memory $7\times 7$, and Car Flag) at context 50 over 50\,000 training steps, both agents tie (IQM $0.33$ vs.\ $0.31$), though neither clearly learns them at that budget.
+% ========================= END ABSTRACT BODY =========================
+
+
