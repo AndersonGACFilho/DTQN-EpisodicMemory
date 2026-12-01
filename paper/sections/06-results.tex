@@ -5,8 +5,9 @@
 % TODO: interpret the tables and figures below.
 % refs: \cite{esslinger2022dtqn,wu2022memorizing,agarwal2021rliable}
 
-All agents are trained on the Passive T-Maze with corridor length 10, so the cue
-is 11 observations before the decision, for 32\,000 training steps after 50\,000
+In the controlled comparison, all agents are trained on Passive T-Maze with
+corridor length 10. Retaining the cue at the decision requires a span of
+11 observations. Each run uses 32\,000 training steps after 50\,000
 prefill steps, with five training seeds per configuration. DTQN and DTQN-kNN use
 contexts of 6 (beyond the window) and 12 (within it) with 2 or 3 transformer
 layers; DRQN uses training sequences of 6, 12 and 18 steps; memoryless DQN is a
@@ -84,7 +85,8 @@ Car Flag run.
 
 We also compare DTQN and DTQN-kNN on four environments used to evaluate DTQN
 \cite{esslinger2022dtqn}: Hallway, HeavenHell, GridVerse Memory $7\times7$ and Car
-Flag. Both agents use the original DTQN settings (context 50, 2 layers), with
+Flag. Both agents use context 50 and 2 layers, with the task-specific widths
+in Table~\ref{tab:benchmark-settings} and
 external memory of 256 entries and top-$k=8$ for DTQN-kNN. Hallway and HeavenHell
 have no horizon of their own, so their episodes are capped at 250 steps and use
 an input embedding of 64, as in the environment guide. Compute limited training

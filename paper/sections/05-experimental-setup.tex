@@ -1,17 +1,99 @@
 \section{Experimental Setup}
 \label{sec:experimental-setup}
-% TODO: Environments (Passive T-Maze, Noisy T-Maze, Associative
-% Corridor; Car Flag and Memory Cards as no-loss checks), baselines
-% (DTQN, DRQN), hyperparameters, seeds, metrics (success rate,
-% 95% CI, wall clock, peak GPU memory).
-% refs: \cite{esslinger2022dtqn,hausknecht2015drqn,mnih2015dqn}
+
+\paragraph{Experiment provenance.}
+The reported results come from two grids:
+\texttt{experiments/rliable\_tmaze.json} and
+\texttt{experiments/rliable\_dtqn\_paper\_envs.json}. Their expanded jobs
+match the saved parameters in all 100 archived checkpoint replays under
+\texttt{episodes/checkpoint-replays}. Tables~\ref{tab:benchmark-settings}
+and~\ref{tab:training-settings} report these settings. The accompanying
+\texttt{paper/experiment-provenance.json} records the configuration groups,
+run identifiers and archive files. The experiments evaluate DTQN-kNN with
+fresh replay-prefix reconstruction, learned local positional embeddings
+and detached memory; the cached and sinusoidal variants are not part of
+these results.
+
+\paragraph{Environments and comparisons.}
+The controlled task is Passive T-Maze with corridor length 10. An initial
+observation $[0,c]$, with $c\in\{-1,+1\}$, indicates the rewarding branch.
+Corridor observations are $[0,0]$; the junction and branches expose
+$[1,y]$. The agent has four movement actions and 11 interactions to reach
+and choose a branch. The correct terminal branch receives reward 1 and
+the other receives 0; delayed nonterminal traversal incurs $-1/10$.
+Remembering the initial cue at the junction requires an 11-observation
+span. We compare contexts 6 and 12 and two or three total transformer
+blocks, including the final memory-reading block for DTQN-kNN. DQN uses
+one observation. DRQN uses a single LSTM layer of width 128 and replay
+sequences of 6, 12 or 18 steps; its state is carried during acting and
+reset to zero at the beginning of each replay update. Five seeds for
+each configuration give 60 runs.
+
+The broader comparison uses Hallway
+(\texttt{POMDP-hallway-episodic-v0}), HeavenHell
+(\texttt{POMDP-heavenhell\_3-episodic-v0}), GridVerse Memory
+($7\times7$, \texttt{gv\_memory.7x7.yaml}) and Car Flag
+(\texttt{DiscreteCarFlag-v0}). Hallway requires localization and navigation
+from aliased observations; HeavenHell requires obtaining an informative
+observation and navigating to the indicated destination. GridVerse Memory
+requires recalling a beacon color while navigating to a matching exit
+through a partially occluded view. The wrapper flattens its object/color
+encoding; rewards are $+5$ or $-5$ at exits, with a living reward of
+$-0.05$. Car Flag exposes position, velocity and a direction cue visible
+only near an oracle region; three acceleration actions control travel to
+an endpoint, rewarded $+1$ or $-1$. Both transformer variants use context
+50 and two blocks on these tasks. Five seeds for each model and task give
+40 runs. The horizons and widths actually used are listed below; in
+particular, Car Flag uses width 128 in this grid.
+
+\input{tables/benchmark_settings}
+
+\paragraph{Training and architecture settings.}
+All runs request 50\,000 uniformly random prefill interactions, finishing
+the last prefill episode before training. Training then runs for the fixed
+interaction budget in Table~\ref{tab:benchmark-settings}, without early
+stopping, with one replay update per training interaction. The optimizer
+is Adam with its default coefficients and no weight decay. Linear and
+embedding weights use normal initialization with standard deviation 0.02;
+linear biases are zero, and layer-normalization scales and biases start
+at one and zero. The transformer position table starts at zero and is
+learned. Both transformer variants use residual addition and
+post-normalization, without action embeddings or a persistent bag.
+DTQN-kNN adds eight gate biases to the corresponding DTQN backbone.
+
+\input{tables/training_settings}
+
+Exploration is $\epsilon$-greedy. The implementation's scheduler updates
+$\epsilon$ toward a floor of 0.1 after each training interaction:
+\begin{equation}
+  \epsilon_0=1,\qquad
+  \epsilon_{n+1}=\max\!\left(0.1,
+    \epsilon_n-\frac{\epsilon_n-0.1}{\tau}\right),
+  \qquad \tau=\max(1,\lfloor T/10\rfloor),
+  \label{eq:exploration-schedule}
+\end{equation}
+where $T$ is the training-interaction budget. This recurrence decays
+exponentially toward the exploration floor over training.
 
 \paragraph{Evaluation protocol and criteria.}
-Each configuration is trained with five seeds and evaluated greedily on 100
-episodes; we report the interquartile mean (IQM), mean, median and optimality gap
-of the final success rate with 95\% stratified bootstrap confidence intervals and
-the standard deviation over runs, the final return min-max normalized per task,
-and the probability of improvement $P(X > Y)$ \cite{agarwal2021rliable}.
+Training seeds are 1--5, and a run with seed $s$ uses evaluation seed
+$10\,000+s$. Greedy evaluation uses 100 episodes every 2\,000 training
+steps on T-Maze and every 10\,000 on the other tasks, including the final
+checkpoint. The evaluation environment is reseeded at each checkpoint,
+and training random states are restored afterward. Final aggregate scores
+use the last checkpoint, without selecting the best evaluation result.
+Success follows the evaluator's existing rule: an explicit
+\texttt{is\_success} flag or a positive episode return. Thus, when the
+provider supplies no explicit flag, success is a return-based measure.
+
+We report the interquartile mean (IQM), mean, median and optimality gap of
+final success, with 95\% stratified bootstrap confidence intervals using
+50\,000 replications, and the standard deviation over runs. Mean episode
+returns are min-max normalized per task using the bounds across all
+algorithms, seeds and evaluation checkpoints. Probability of improvement
+is computed with the \texttt{rliable} implementation, which gives ties
+half weight~\cite{agarwal2021rliable}. Fixed-side policies are runs choosing
+the same final branch in more than 90\% of evaluation episodes.
 A configuration is \emph{beyond the window} when the cue is older than the
 context, i.e.\ when the context holds fewer than $L + 1$ observations for
 corridor length $L$, and \emph{within the window} otherwise. Beyond the window,

@@ -1,0 +1,21 @@
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Settings of the reported transformer comparisons. $d$ is model
+  width, $C$ the local context length, $N$ the total block count and $T$
+  the training-interaction budget, excluding random prefill. The episode
+  limit is the effective task or wrapper horizon. Each combination uses
+  five training seeds for both DTQN and DTQN-kNN.}
+\label{tab:benchmark-settings}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Environment & $d$ & $C$ & $N$ & $T$ & Episode limit \\
+\midrule
+Passive T-Maze, length 10 & 128 & 6, 12 & 2, 3 & 32\,000 & 11 \\
+Hallway & 64 & 50 & 2 & 50\,000 & 250 \\
+HeavenHell & 64 & 50 & 2 & 50\,000 & 250 \\
+GridVerse Memory $7\times7$ & 128 & 50 & 2 & 50\,000 & 250 \\
+Car Flag & 128 & 50 & 2 & 50\,000 & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
