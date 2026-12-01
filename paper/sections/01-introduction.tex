@@ -69,15 +69,18 @@ model dimension $d$~\cite{vaswani2017attention}.
 Memory-augmented transformers address this by keeping a larger store of past
 keys and values outside the window and retrieving the most relevant entries
 when needed~\cite{wu2022memorizing}. We adapt this idea to DTQN. We propose a
-pluggable $k$-nearest-neighbour (kNN) episodic memory with two roles. First,
-because the store has bounded capacity, a kNN module decides which transitions
-are worth keeping. Second, at each step the agent retrieves the entries
-most similar to its current context and mixes them with attention over the local
-window through a learned gate. This extends the reach of DTQN beyond the last
-$k$ observations without increasing $k$. The attention cost over the local
-window does not grow with the length of the episode, and the retrieval searches
-only the bounded store. The remainder of this paper reviews the background and
-related work (Sections~\ref{sec:background} and \ref{sec:related-work}),
+pluggable $k$-nearest-neighbour (kNN) episodic memory backed by a bounded,
+per-episode first-in, first-out (FIFO) store. When an observation leaves the
+local context window, its projected keys and values are added to the store;
+once the store is full, new entries replace the oldest ones. At each step,
+each attention head retrieves stored key--value pairs by cosine similarity to
+its current query and attends to them. A learned per-head gate mixes this
+retrieved-memory output with local attention. This extends the reach of DTQN
+beyond the last $k$ observations without increasing $k$. The attention cost
+over the local window does not grow with the length of the episode, and the
+retrieval searches only the bounded store. The remainder of this paper reviews
+the background and related work (Sections~\ref{sec:background} and
+\ref{sec:related-work}),
 describes the method (Section~\ref{sec:method}), and reports the experimental
 setup and results on T-Maze and related environments
 (Sections~\ref{sec:experimental-setup}--\ref{sec:discussion}).
