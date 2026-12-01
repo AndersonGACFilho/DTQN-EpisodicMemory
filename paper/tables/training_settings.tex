@@ -1,0 +1,40 @@
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Shared training settings, transformer architecture settings and
+  DTQN-kNN memory settings extracted from the archived run parameters and
+  implementation. Transformer-specific rows do not apply to DQN or DRQN;
+  memory-specific rows apply only to DTQN-kNN.}
+\label{tab:training-settings}
+\begin{tabular}{@{}lp{0.52\linewidth}@{}}
+\toprule
+Setting & Value \\
+\midrule
+Optimizer and learning rate & Adam, $3\times10^{-4}$ \\
+Discount factor & 0.99 \\
+Batch size & 32 replay sequences \\
+Replay capacity & 500\,000 nominal transition slots in episode-padded storage \\
+Random prefill & 50\,000 requested interactions, completing the last episode \\
+Updates per training interaction & 1 \\
+Target-network synchronization & Hard copy every 10\,000 gradient updates \\
+Gradient clipping & Global $\ell_2$ norm, maximum 1 \\
+Loss-bearing history & $\min(50,C)$ positions per sequence \\
+Exploration & Equation~\ref{eq:exploration-schedule}; greedy evaluation \\
+\midrule
+Attention heads & 8 \\
+Block feedforward dimensions & $d\rightarrow4d\rightarrow d$, ReLU \\
+Q-value head dimensions & $d\rightarrow d\rightarrow|\mathcal{A}|$, ReLU \\
+Dropout & 0 \\
+Position encoding & Learned, relative to the local window \\
+Categorical feature embedding & 8 features per observation component \\
+Action embedding / persistent bag & Disabled / disabled \\
+Residual structure & Addition, post-normalization \\
+\midrule
+Memory capacity $M$ & 256 earlier timesteps per episode \\
+Retrieval count $k$ & 8 entries per query and head, subject to availability \\
+Memory-reading block & Final block (configured index $-1$) \\
+Memory gate & Learned scalar per head, $\beta_h=0$ initially \\
+Stored representations & Detached keys and values; replay prefixes recomputed \\
+\bottomrule
+\end{tabular}
+\end{table}

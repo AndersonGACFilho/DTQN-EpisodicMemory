@@ -1,6 +1,135 @@
 \section{Method}
 \label{sec:method}
-% TODO: Memory population (prefix K/V recomputed under no_grad),
-% top-k retrieval per head, gated mix of local and retrieved attention,
-% stop-gradient default, per-episode reset; cached variant.
-% refs: \cite{wu2022memorizing,esslinger2022dtqn,vaswani2017attention}
+
+\subsection{Transformer Q-network}
+
+We extend DTQN~\cite{esslinger2022dtqn} with an episode-local key--value
+memory, adapting the retrieval mechanism of Memorizing
+Transformers~\cite{wu2022memorizing}. Let $C$ denote the local context
+length, $d$ the model width, $H$ the number of attention heads and $N$ the
+number of transformer blocks. At each decision, the network processes the
+most recent observations, up to $C$, and selects the action with the
+largest Q-value at the last position, subject to exploration during
+training.
+
+Continuous observation vectors are projected linearly to $d$ features.
+Categorical observation features are embedded individually, concatenated
+and projected to the same width. A learned positional vector is added at
+each local position. These positions restart at the beginning of each
+input window; they do not encode the absolute episode timestep. The
+reported experiments use observation inputs without action embeddings.
+
+The backbone uses causal attention and post-normalization residual blocks.
+Writing $A(x)$ for the projected multi-head attention output and $F$ for
+the block's feedforward network, its two updates are
+\begin{equation}
+  u = \operatorname{LN}_1\!\left(x+\operatorname{ReLU}(A(x))\right),
+  \qquad
+  x' = \operatorname{LN}_2\!\left(u+\operatorname{ReLU}(F(u))\right).
+  \label{eq:method-block}
+\end{equation}
+Here $F$ has dimensions $d\rightarrow4d\rightarrow d$, with a ReLU
+between its linear layers. A separate Q-value head maps the final
+representation through $d\rightarrow d\rightarrow|\mathcal{A}|$, with
+a ReLU between the two linear layers. DTQN-kNN adapts the attention of
+the final block; the other $N-1$ blocks remain ordinary causal attention
+blocks. Thus the configured block count includes the memory-reading
+block. Its query, key, value and output projections are shared between
+the local and memory paths. The adapter preserves the backbone's
+initialization and adds one learned memory-gate bias per head.
+
+\subsection{Memory population and retrieval}
+
+For each observation, the memory stores the per-head keys and values
+projected from the input to the final attention block, after the preceding
+blocks and before that block's attention read. These are internal
+representations, preceding the Q-value head. During interaction, the
+newest observation's projected pair is held temporarily and inserted into
+external memory when that observation leaves the local context. Every
+departing observation is inserted automatically. The store retains the
+most recent $M$ such entries and evicts the oldest when full. It is
+cleared at every episode boundary, with separate stores for training and
+evaluation. Each decision recomputes the local window; the implementation
+retains external memory rather than a local attention KV cache.
+
+Each head independently retrieves up to $k$ valid entries using exact
+cosine nearest-neighbour search. For query $q_{i,h}$ at local position $i$
+and head $h$, the retrieved index set is
+\begin{equation}
+  S_{i,h}=\operatorname{TopK}_{j\in\mathcal{M}}
+  \frac{q_{i,h}^{\mathsf T}\kappa_{j,h}}
+       {\lVert q_{i,h}\rVert\,\lVert\kappa_{j,h}\rVert},
+  \label{eq:method-retrieval}
+\end{equation}
+where $\mathcal{M}$ contains the occupied memory slots. Empty slots are
+masked. The subsequent attention uses scaled dot products of the
+unnormalized projected vectors, with head dimension $d_h=d/H$:
+\begin{equation}
+  a_{i,h,j}=
+  \frac{\exp(q_{i,h}^{\mathsf T}\kappa_{j,h}/\sqrt{d_h})}
+       {\sum_{r\in S_{i,h}}\exp(q_{i,h}^{\mathsf T}\kappa_{r,h}/\sqrt{d_h})},
+  \qquad
+  m_{i,h}=\sum_{j\in S_{i,h}}a_{i,h,j}v_{j,h}.
+  \label{eq:method-memory-attention}
+\end{equation}
+Local causal attention produces $\ell_{i,h}$ with its own softmax over
+visible local positions. The two outputs are combined as
+\begin{equation}
+  z_{i,h}=(1-g_h)\ell_{i,h}+g_hm_{i,h},
+  \qquad g_h=\sigma(\beta_h).
+  \label{eq:method-gate}
+\end{equation}
+The bias $\beta_h$ is a learned scalar shared across positions and
+episodes, initialized to zero, so the initial mixing weight is $1/2$.
+The gate is not computed from the current query. When memory is empty,
+the head uses its local output without attenuation. The mixed heads are
+concatenated and output-projected, then passed through the remaining
+residual and feedforward operations in Equation~\ref{eq:method-block}.
+
+\subsection{Learning from replay}
+
+The replay buffer stores raw episode transitions. Each update samples
+completed episodes with replacement and a contiguous window from each.
+For a sampled window starting at timestep $s$, its memory contains the
+retained prefix $[\max(0,s-M),s)$. Each prefix observation $j$ is encoded
+in the local window ending at $j$, stopping at the final block's key and
+value projections. These pairs are recomputed with the current network
+parameters for every replay update. No entry comes from another episode,
+the sampled local window or a future timestep. For the next-observation
+window, the prefix ends at $s+1$; the online and target networks each
+reconstruct their own pairs using their respective parameters.
+
+Stored keys and values are detached in the reported experiments, and
+prefix reconstruction runs without gradient tracking. Gradients pass
+through the attention weighting of the selected entries, the gate and
+the local network, while treating the stored vectors as constants. The
+hard nearest-neighbour index selection is not differentiated. There is
+no auxiliary retrieval objective or supervised cue label.
+
+We retain the Double DQN update~\cite{vanhasselt2016ddqn}. Let
+$\mathcal{H}_{b,i}$ comprise the local causal history and external memory
+for position $i$ in sampled sequence $b$, and let $\mathcal{H}'_{b,i}$
+denote its next-observation counterpart. With online parameters $\theta$
+and target parameters $\bar\theta$, the target is
+\begin{equation}
+  y_{b,i}=r_{b,i}+\gamma(1-\delta_{b,i})
+  Q_{\bar\theta}\!\left(\mathcal{H}'_{b,i},
+    \arg\max_a Q_\theta(\mathcal{H}'_{b,i},a)\right),
+  \label{eq:method-td-target}
+\end{equation}
+where $\delta_{b,i}$ marks a true terminal transition. Time-limit
+truncations retain bootstrapping. Targets are treated as constants, and
+the online network minimizes the mean squared TD error,
+\begin{equation}
+  \mathcal{L}(\theta)=\frac{1}{BC}
+    \sum_{b=1}^{B}\sum_{i=0}^{C-1}
+    \left(Q_\theta(\mathcal{H}_{b,i},a_{b,i})-y_{b,i}\right)^2.
+  \label{eq:method-td-loss}
+\end{equation}
+The configured loss history is capped at the context length, so every
+sampled position contributes in these experiments. Episodes shorter than
+$C$ are right padded with the observation mask, zero rewards and terminal
+flags; the fixed-window loss also includes these padded positions. Adam
+updates the online network, with gradient clipping and periodic hard
+copies to the target network. The settings used for the reported runs
+are given in Section~\ref{sec:experimental-setup}.
