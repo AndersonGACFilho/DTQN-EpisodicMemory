@@ -1,4 +1,98 @@
 \section{Discussion}
 \label{sec:discussion}
-% TODO: Interpretation, limitations, threats to validity.
-% refs: \cite{wu2022memorizing,dai2019transformerxl,parisotto2020gtrxl}
+
+\paragraph{Access beyond the local window.}
+The Passive T-Maze results support the central hypothesis: external memory
+allows DTQN to use information after it leaves the local context window. At
+the junction of the length-10 corridor, retaining both the initial cue and
+the current observation requires a span of 11 observations. With a context
+of 6, DTQN achieves a mean final success rate of 47.2\%, while DTQN-kNN
+reaches 100\% in all five training seeds, for both two and three layers
+(Table~\ref{tab:aggregate-metrics}). The fixed-side analysis helps interpret
+this difference: every short-context DTQN run chooses the same branch in
+more than 90\% of evaluation episodes, whereas DTQN-kNN solves the
+cue-dependent task (Table~\ref{tab:side-bias-summary}). In this controlled
+setting, adding access to earlier observations resolves the information
+limitation of the local window.
+
+\paragraph{Performance when the cue remains visible.}
+When the context is increased to 12 observations, DTQN and DTQN-kNN both
+reach 100\% success. This control connects the short-context difference to
+the availability of the cue: ordinary attention is sufficient when the cue
+is still in the input. The memory therefore extends the history available
+to the agent while preserving final success in the tested within-window
+condition. Both transformer depths reach the same final success, so the
+third layer provides no additional final-accuracy benefit on this task.
+These observations are limited to the tested configurations and do not
+establish that adding memory preserves performance across all tasks.
+
+\paragraph{What the retrieval evidence establishes.}
+The evaluation replays show attention concentrated on the stored cue, with
+about 99\% of one head's retrieved-memory attention in the illustrated
+episode. This is consistent with the network using information from
+outside its local window. However, in the replayed context-6 configuration,
+the retrieval count is $k=8$, while only five memory entries are available
+at the junction. Each head therefore receives all five entries, and
+selection among them occurs through attention weighting. The successful
+T-Maze experiment establishes access to older information, but does not
+test selective nearest-neighbour retrieval among many distractors. In
+addition, a head's attention weights alone do not establish its causal
+contribution to the final action. Disabling memory reads or changing the
+stored cue while holding the recent observations fixed would provide
+stronger evidence of how the policy depends on memory.
+
+\paragraph{Comparison with the recurrent baseline.}
+DTQN-kNN also outperforms the evaluated DRQN baseline in the short-history
+condition. With a local context of 6, DTQN-kNN reaches 100\% success in all
+five seeds for both transformer depths, compared with a mean of 47.2\%
+for DRQN trained on six-step sequences
+(Table~\ref{tab:aggregate-metrics}). When DRQN's training sequences are
+extended to 12 or 18 steps, it also reaches 100\%, closing the final-success
+gap. These results show that explicit memory provides reliable access to
+the cue while keeping DTQN's local context at six observations.
+
+The recurrent comparison also reflects a training consideration discussed
+in the original DRQN paper. Hausknecht and
+Stone~\cite{hausknecht2015drqn}, in ``Stable Recurrent Updates'', acknowledge
+that initializing random replay updates from zero hidden state can make
+dependencies beyond the training sequence harder to learn. They report
+``convergent policies with similar performance'' for random and sequential
+updates on their tested games, and select random updates for simplicity.
+The DRQN baseline evaluated here uses this random-update approach: hidden
+state persists during acting, but replay updates start from zero without
+reconstructing the preceding history. For six-step sequences, the initial
+cue is outside the decision-training sequence, whereas longer sequences
+can contain it. The observed advantage therefore applies to the evaluated
+replay protocol; a comparison with episode-history reconstruction or
+cue-inclusive burn-in would further clarify the relationship between
+explicit memory and recurrent state.
+
+\paragraph{Interpreting the broader benchmark.}
+The original DTQN environments broaden the evaluation beyond a task designed
+to isolate access to an old cue. Here, success also depends on exploration
+and learning a policy, while the separation between informative observations
+and decisions varies with the trajectory. Consequently, overall scores
+alone offer limited information about whether external recall is the
+decisive factor. The weak and variable baseline performance further limits
+the test of performance preservation (Table~\ref{tab:paper-envs-per-env}).
+A similar score between two poorly learned policies gives little evidence
+about how memory affects a reliably learned policy. Limited training is one
+possible explanation, but these runs do not distinguish it from optimization
+or retrieval difficulties. Establishing reliable baseline learning would
+provide a stronger reference for evaluating whether memory preserves
+performance and supports decisions that require older observations.
+
+\paragraph{Scope and further tests.}
+The strongest evidence is limited to a single short corridor length and
+five training seeds per configuration. Noisy T-Maze and Associative
+Corridor are not evaluated in the reported results, and systematic
+ablations of the gate, retrieval count, memory layer and stop-gradient
+setting remain open. Longer dependencies and more distractor entries,
+combined with a retrieval count smaller than the available memory, would
+test whether the nearest-neighbour mechanism can recover the relevant
+observation selectively. Memory-disabled and cue-perturbation controls,
+together with recurrent replay variants that reconstruct the episode history,
+would strengthen the attribution of success to the proposed memory
+mechanism. The present evidence establishes useful access beyond a fixed
+local window on T-Maze; broader reliability and selective retrieval remain
+questions for further evaluation.
